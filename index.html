@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Mensajes Planetas 3D - Aspect Ratio</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: black; font-family: sans-serif; }
+    canvas { display: block; }
+    #blocker {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      background-color: rgba(0,0,0,0.5);
+    }
+    #instructions {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      font-size: 24px;
+      cursor: pointer;
+      color: white;
+    }
+  </style>
+</head>
+<body>
+  <div id="blocker">
+    <div id="instructions">
+      <p>Haz clic para empezar</p>
+      <p>
+        Movimiento: W A S D<br/>
+        Mirar: Ratón<br/>
+        Saltar: Espacio<br/>
+        Salir: ESC
+      </p>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.152.2/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+    // --- ESCENA Y CÁMARA ---
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x000000);
+    scene.fog = new THREE.Fog(0x000000, 0, 250);
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(0, 10, 50);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    // --- CONTROLES DE PRIMERA PERSONA ---
+    const controls = new PointerLockControls(camera, document.body);
+
+    const blocker = document.getElementById('blocker');
+    const instructions = document.getElementById('instructions');
+
+    instructions.addEventListener('click', function () {
+      controls.lock();
+    });
+
+    controls.addEventListener('lock', function () {
+      instructions.style.display = 'none';
+      blocker.style.display = 'none';
+    });
+
+    controls.addEventListener('unlock', function () {
+      blocker.style.display = 'block';
+      instructions.style.display = '';
+    });
+
+    // --- MOVIMIENTO CON TECLAS ---
+    const velocity = new THREE.Vector3();
+    const direction = new THREE.Vector3();
+    let moveForward = false;
+    let moveBackward = false;
+    let moveLeft = false;
+    let moveRight = false;
+    let canJump = false;
+    const speed = 120.0;
+    const jumpHeight = 150.0;
+
+    const onKeyDown = function (event) {
+      switch (event.code) {
+        case 'KeyW': moveForward = true; break;
+        case 'KeyA': moveLeft = true; break;
+        case 'KeyS': moveBackward = true; break;
+        case 'KeyD': moveRight = true; break;
+        case 'Space': if (canJump === true) velocity.y += jumpHeight; canJump = false; break;
+      }
+    };
+
+    const onKeyUp = function (event) {
+      switch (event.code) {
+        case 'KeyW': moveForward = false; break;
+        case 'KeyA': moveLeft = false; break;
+        case 'KeyS': moveBackward = false; break;
+        case 'KeyD': moveRight = false; break;
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('keyup', onKeyUp);
+
+    // --- AJUSTAR VENTANA ---
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --- PLANETAS DE EJEMPLO ---
+    const planetas = [];
+    // *** ¡AQUÍ ES DONDE AJUSTAS EL ASPECT RATIO! ***
+    const plataformas = [
+      { nombre: 'WhatsApp', carpeta: 'whatsapp', aspect: 1.0 }, // 1.0 es cuadrado
+      { nombre: 'Instagram', carpeta: 'instagram', aspect: 1.0 }, // 1.0 es cuadrado
+      { nombre: 'Correo', carpeta: 'correo', aspect: 5.0 }, // < 1.0 = más alto que ancho
+      { nombre: 'vinted', carpeta: 'vinted', aspect: 1.0 }  // > 1.0 = más ancho que alto
+    ];
+
+    for (let i = 0; i < plataformas.length; i++) {
+      const geometry = new THREE.SphereGeometry(10, 32, 32);
+      const material = new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true });
+      const planeta = new THREE.Mesh(geometry, material);
+      planeta.position.x = (i - 1.5) * 60;
+      planeta.userData = plataformas[i]; // Guarda nombre, carpeta y aspect
+      scene.add(planeta);
+      planetas.push(planeta);
+    }
+
+    // --- LUZ ---
+    const ambientLight = new THREE.AmbientLight(0x404040, 2);
+    scene.add(ambientLight);
+    const pointLight = new THREE.PointLight(0xffffff, 1, 1000);
+    pointLight.position.set(0, 50, 50);
+    scene.add(pointLight);
+
+    // --- MENSAJES ---
+    const loader = new THREE.TextureLoader();
+    const todosLosMensajes = [];
+    const mensajesEnElEspacio = [];
+
+    // *** FUNCIÓN crearMensaje MODIFICADA ***
+    function crearMensaje(carpeta, imgIndex, aspectRatio) {
+      const textura = loader.load(`${carpeta}/msg${imgIndex}.png`);
+      
+      const height = 8; // Altura base fija
+      const width = height * aspectRatio; // Ancho calculado
+      
+      const geometry = new THREE.PlaneGeometry(width, height); // Geometría con aspecto correcto
+      
+      const material = new THREE.MeshBasicMaterial({ map: textura, transparent: true, side: THREE.DoubleSide });
+      const mensaje = new THREE.Mesh(geometry, material);
+      mensaje.visible = false;
+      return mensaje;
+    }
+
+    // *** LLAMADA MODIFICADA (Planetas) ***
+    planetas.forEach(planeta => {
+      const mensajesDelPlaneta = [];
+      for (let i = 1; i <= 20; i++) {
+        // Se pasa el 'aspect' guardado en userData
+        const mensaje = crearMensaje(planeta.userData.carpeta, i, planeta.userData.aspect);
+        
+        const radioPlaneta = 10;
+        const radioMensaje = radioPlaneta + 2;
+        const phi = Math.random() * Math.PI * 2;
+        const theta = Math.random() * Math.PI;
+        
+        mensaje.position.set(
+          planeta.position.x + radioMensaje * Math.sin(theta) * Math.cos(phi),
+          planeta.position.y + radioMensaje * Math.cos(theta),
+          planeta.position.z + radioMensaje * Math.sin(theta) * Math.sin(phi)
+        );
+        mensaje.lookAt(planeta.position);
+        scene.add(mensaje);
+        mensajesDelPlaneta.push(mensaje);
+      }
+      todosLosMensajes.push(mensajesDelPlaneta);
+    });
+
+    // *** LLAMADA MODIFICADA (Espacio) ***
+    for (let i = 0; i < 10; i++) {
+      const randomPlataforma = plataformas[Math.floor(Math.random() * plataformas.length)];
+      const randomImgIndex = Math.floor(Math.random() * 5) + 1;
+      
+      // Se pasa el 'aspect' de la plataforma aleatoria
+      const mensaje = crearMensaje(randomPlataforma.carpeta, randomImgIndex, randomPlataforma.aspect); 
+
+      mensaje.position.set(
+        (Math.random() - 0.5) * 400,
+        (Math.random() - 0.5) * 200,
+        (Math.random() - 0.5) * 400
+      );
+      
+      mensaje.userData.velocidadRotacion = new THREE.Vector3(
+        (Math.random() - 0.5) * 0.005,
+        (Math.random() - 0.5) * 0.005,
+        (Math.random() - 0.5) * 0.005
+      );
+      scene.add(mensaje);
+      mensajesEnElEspacio.push(mensaje);
+    }
+
+    // --- ANIMACIÓN ---
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const delta = clock.getDelta();
+
+      planetas.forEach(p => p.rotation.y += 0.005);
+
+      mensajesEnElEspacio.forEach(m => {
+        m.rotation.x += m.userData.velocidadRotacion.x;
+        m.rotation.y += m.userData.velocidadRotacion.y;
+        m.rotation.z += m.userData.velocidadRotacion.z;
+      });
+
+      if (controls.isLocked === true) {
+        velocity.x -= velocity.x * 10.0 * delta;
+        velocity.y -= velocity.y * 10.0 * delta;
+        velocity.z -= velocity.z * 10.0 * delta;
+        velocity.y -= 9.8 * 10.0 * delta; 
+
+        direction.z = Number(moveForward) - Number(moveBackward);
+        direction.x = Number(moveRight) - Number(moveLeft);
+        direction.normalize();
+
+        if (moveForward || moveBackward) velocity.z -= direction.z * speed * delta;
+        if (moveLeft || moveRight) velocity.x -= direction.x * speed * delta;
+
+        controls.moveRight(-velocity.x * delta);
+        controls.moveForward(-velocity.z * delta);
+        controls.getObject().position.y += (velocity.y * delta);
+
+        if (controls.getObject().position.y < 10) {
+          velocity.y = 0;
+          controls.getObject().position.y = 10;
+          canJump = true;
+        }
+      }
+
+      const mostrarDistancia = 35;
+      planetas.forEach((planeta, index) => {
+        const distancia = camera.position.distanceTo(planeta.position);
+        todosLosMensajes[index].forEach(m => {
+          m.visible = distancia < mostrarDistancia;
+          if (m.visible) {
+            const factor = Math.max(0.5, 3 - distancia / mostrarDistancia);
+            m.scale.set(factor, factor, factor);
+            m.lookAt(camera.position); 
+          }
+        });
+      });
+
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
